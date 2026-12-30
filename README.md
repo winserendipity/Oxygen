@@ -88,7 +88,7 @@ python ai_workspace_ui.py
 
 ### Using Google AI Mode
 
-Type a message and press **Enter** (**Shift+Enter** adds a line). Daily limits may apply.
+Type a message and press **Enter** (**Shift+Enter** adds a line).
 
 ### Using local models
 
