@@ -128,6 +128,6 @@ Oxygen is at **version 0.1.0 (beta)**. Current focus: fixing bugs and making rep
 
 ## Credits and license
 
-Created by **Winserendipity**, with help from Claude (Anthropic). The composer design is inspired by [AI Prompt Input Box](https://21st.dev/@kedhareswer/components/prompt-composer) by Kedhareswer Naidu.
+Created by **Winserendipity**,
 
 © 2026 Winserendipity. **All rights reserved.** To reuse or collaborate on the source code, please ask the author's permission.
