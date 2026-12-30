@@ -88,7 +88,7 @@ python ai_workspace_ui.py
 
 ### Using Google AI Mode
 
-Type a message and press **Enter** (**Shift+Enter** adds a line).
+Type a message and press **Enter** (**Shift+Enter** adds a line). Daily limits may apply.
 
 ### Using local models
 
@@ -128,6 +128,6 @@ Oxygen is at **version 0.1.0 (beta)**. Current focus: fixing bugs and making rep
 
 ## Credits and license
 
-Created by **Winserendipity**.
+Created by **Winserendipity**
 
 © 2026 Winserendipity. **All rights reserved.** To reuse or collaborate on the source code, please ask the author's permission.
