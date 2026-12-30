@@ -1,4 +1,3 @@
-[README.md](https://github.com/user-attachments/files/36993280/README.md)
 # Oxygen
 
 **A desktop AI chat workspace for Google AI Mode and local AI models.**
