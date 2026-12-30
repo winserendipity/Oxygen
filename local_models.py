@@ -135,6 +135,10 @@ def models():
     return found
 
 
+def room_for(cfg):
+    return cfg["context"] * 2
+
+
 def chat(model, history, prompt, images):
     """history is a list of (is_user, plain_text)."""
     cfg = settings()
@@ -144,8 +148,16 @@ def chat(model, history, prompt, images):
         if room < 0:
             break
         kept.insert(0, {"role": "user" if is_user else "assistant", "content": text})
-    pics = [(mimetypes.guess_type(p)[0] or "image/png",
-             base64.b64encode(Path(p).read_bytes()).decode()) for p in images]
+    pics = []
+    for p in images:
+        kind = mimetypes.guess_type(p)[0] or ""
+        data = Path(p).read_bytes()
+        if kind.startswith("image/"):
+            pics.append((kind, base64.b64encode(data).decode()))
+        elif b"\0" in data:
+            raise RuntimeError("Local models can read images and plain text files only.")
+        else:
+            prompt += f"\n\nFile {Path(p).name}:\n{data.decode(errors='replace')[:room_for(cfg)]}"
     if model["src"] == "Ollama":
         msg = {"role": "user", "content": prompt}
         if pics:
