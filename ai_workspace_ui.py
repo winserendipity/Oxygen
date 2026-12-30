@@ -1,6 +1,7 @@
 """Run: python ai_workspace_ui.py  (keep ai_workspace.py in the same folder)"""
-import html, json, re, shutil, sqlite3, threading, time, webbrowser
+import base64, mimetypes, html, json, re, shutil, sqlite3, threading, time, webbrowser
 from pathlib import Path
+import psutil
 import webview
 import local_models
 from ai_workspace import Browser, ROOT
@@ -36,7 +37,7 @@ textarea{width:100%;background:none;border:0;outline:0;resize:none;height:64px}
 .shim{height:12px;margin:14px 0;border-radius:9px;background:linear-gradient(90deg,#ffffff0a,#8cc8ff30,#ffffff0a) 0 0/200% 100%;animation:shim 1.4s linear infinite}
 @keyframes shim{to{background-position:-200% 0}}
 #box.sent{animation:glow .9s ease-out}@keyframes glow{30%{border-color:#8cc8ff;box-shadow:0 0 28px #5fb2f270}}
-#add{width:36px;height:36px;padding:0;font-size:20px}.copy{display:block;margin-top:10px;font-size:12px}
+#add{width:36px;height:36px;padding:0;display:grid;place-items:center}#add svg{display:block}.copy{display:block;margin-top:10px;font-size:12px}
 #menu{position:fixed;z-index:9;background:#1c1d22;border:1px solid #fff2;border-radius:14px;padding:6px;box-shadow:0 12px 30px #000a;animation:rise .15s}
 #menu button{display:block;width:100%;text-align:left;background:none;border:0}#menu button:hover{background:#fff1}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important}}
@@ -53,11 +54,32 @@ textarea{width:100%;background:none;border:0;outline:0;resize:none;height:64px}
 #settings>div{max-height:92vh;overflow:auto;width:min(440px,92vw);padding:22px;border-radius:24px;background:#17181d;border:1px solid #ffffff2a}
 #settings label{display:block;margin:14px 0}#settings input{width:100%;margin-top:6px;accent-color:#8cc8ff}
 #settings input:not([type=range]){background:#fff1;border:1px solid #fff2;border-radius:10px;padding:8px}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px}#log>.thumbs{justify-content:flex-end;margin-top:14px}
+.thumb{position:relative;border-radius:18px;overflow:hidden;background:#fff1}.thumb img{display:block;max-width:min(320px,70vw);max-height:240px}
+#files .thumb{margin-bottom:8px;border-radius:12px}#files img{width:64px;height:64px;object-fit:cover}.thumb span{display:block;padding:12px 34px 12px 14px}
+.thumb button{position:absolute;top:4px;right:4px;padding:0;width:22px;height:22px;background:#000b;line-height:1}
+.rich .cards{counter-reset:source;margin:14px 0}
+.rich figure{margin:0;border-bottom:1px solid #ffffff14}.rich figure:last-child{border:0}
+.rich figure a{display:grid;grid-template-columns:104px 1fr;grid-template-rows:auto auto;column-gap:14px;align-content:center;min-height:108px;padding:12px 6px;border-radius:14px;text-decoration:none}
+.rich figure a:hover{background:#ffffff0a}
+.rich figure img{grid-row:1/3;width:104px;height:82px;object-fit:cover;border-radius:14px;align-self:center}
+.rich figure b{grid-column:2;grid-row:1;align-self:end;color:#eee;font-weight:600;text-decoration:underline dotted #ffffff60;text-underline-offset:5px;counter-increment:source}
+.rich figure b::before{content:counter(source) ". "}
+.rich figure span{grid-column:2;grid-row:2;justify-self:start;align-self:start;margin-top:8px;padding:1px 10px;border-radius:8px;font-size:12px;color:#8cc8ff;background:#8cc8ff1f}
+.rich figure.extra a{display:block;min-height:0}.rich figure.extra b,.rich figure.extra span,.rich figure.extra small{display:block}
+.rich figure.extra small{margin-top:4px;color:#bbb;font-size:13px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rich figure.extra span{display:inline-block;margin-top:8px}
+.rich img.made{max-width:min(100%,520px);border-radius:16px;margin:8px 0}
+.copy.mine{margin:4px 0 0 auto}
+.file{display:flex;align-items:center;justify-content:space-between;gap:20px;width:min(320px,100%);margin:12px 0;padding:16px 18px;border-radius:18px;background:#ffffff12;border:1px solid #ffffff1f;cursor:pointer}
+.file b,.file span{display:block;overflow-wrap:anywhere}.file span{font-size:12px;color:#aaa;margin-top:4px}
+.file .get{flex:none;width:38px;height:38px;padding:0;font-size:20px}
+.danger{background:#b3261e;border-color:#ff8a80}#settings h3{font-size:18px}
 </style>
 <aside><button onclick="pick(null)">+ New chat</button><div id="list"></div></aside>
 <main><div id="log"></div>
 <div id="box"><textarea id="q" aria-label="Message"></textarea><div id="files"></div>
-<div class="bar"><button id="add" onclick="attach()" aria-label="Attach images" title="Attach images">+</button><span id="chips"></span>
+<div class="bar"><button id="add" aria-label="Add images or files" title="Add"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button><span id="chips"></span>
 <button id="model" style="margin-left:auto">Google AI Mode ▾</button><button id="gear" aria-label="Local model settings" title="Local model settings">⚙</button><button id="stop" hidden>■ Stop</button><button id="go" aria-label="Send">↑</button></div></div></main>
 <script>
 let cur=null,busy=false,mode="",shown=false;
@@ -69,13 +91,15 @@ async function list(){const rows=await api().chats();$("list").replaceChildren(.
  x.onclick=async()=>{if(x.textContent=="×"){x.textContent="Delete?";return}
   const err=await api().delete(id);if(err)return alert(err);if(cur==id)pick(null);else list()};
  r.append(t,x);return r}))}
-function bubble(role,text){const e=el("div",text,"m "+role);
+function bubble(role,text,files){if(files&&files.length)$("log").append(thumbs(files));const e=el("div",text,"m "+role);
  if(role=="AI"&&text[0]=="\u0001"){e.innerHTML=text.slice(1);e.classList.add("rich")}
- if(role=="AI"){const junk=/^(AI Mode (reply for|conversation:).*|AI Mode response is ready|Skip to previous prompt)$/i;
-  if(e.classList.contains("rich")){e.querySelectorAll("h3,p,a").forEach(n=>{if(junk.test(n.textContent.trim()))n.remove()});tidy(e);codeBlocks(e)}
+ if(role=="AI"){const junk=/^(Looking|Show all|All items removed from context|You sent:.*|AI can make mistakes.*|AI Mode (reply for|conversation:).*|AI Mode is (thinking|working|searching|generating).*|AI Mode response is ready|Skip to previous prompt)$/i;
+  if(e.classList.contains("rich")){e.querySelectorAll("h3,p,a").forEach(n=>{if(junk.test(n.textContent.trim()))n.remove()});tidy(e);codeBlocks(e);e.querySelectorAll("figure img").forEach(i=>i.onerror=()=>i.remove());}
   else e.textContent=text.split("\n").filter(l=>!junk.test(l.trim())).join("\n")}
  if(role=="AI"){const c=el("button","Copy answer","copy");c.onclick=()=>{const t=e.innerText.replace(/^(Copy answer|Copy code|Use code with caution\.)$\n?/gm,"").trim();copy(t);c.textContent="Copied";setTimeout(()=>c.textContent="Copy answer",1500)};e.append(c)}
- $("log").append(e);$("log").scrollTop=1e9;return e}
+ $("log").append(e);
+ if(role=="You"){const c=el("button","Copy text","copy mine");c.onclick=()=>{copy(text);c.textContent="Copied";setTimeout(()=>c.textContent="Copy text",1500)};$("log").append(c)}
+ $("log").scrollTop=1e9;return e}
 function tidy(root){
  const clean=n=>n.textContent.replace(/[\s\u00a0\u200b-\u200f\u2060\ufeff]/g,""),
   block=n=>!!n&&/^(P|UL|OL|LI|H3|PRE|TABLE|DIV|BR)$/.test(n.nodeName);
@@ -120,19 +144,38 @@ document.addEventListener("contextmenu",e=>{closeMenu();const a=e.target.closest
  document.body.append(m);m.style.left=Math.min(e.clientX,innerWidth-m.offsetWidth-8)+"px";m.style.top=Math.min(e.clientY,innerHeight-m.offsetHeight-8)+"px"});
 async function pick(id){cur=id;$("log").replaceChildren();if(id)(await api().messages(id)).forEach(m=>bubble(...m));
  if(!$("log").children.length)notice();list()}
-async function attach(){$("files").textContent=(await api().attach()).join(", ")}
+let pending=[],creating=false;
+function thumbs(files,remove){const row=el("div","","thumbs");files.forEach((f,i)=>{const t=el("div","","thumb");
+ if(f.url){const m=el("img","");m.src=f.url;m.alt=f.name;t.append(m)}else t.append(el("span","\ud83d\udcc4 "+f.name));
+ if(remove){const x=el("button","\u00d7");x.setAttribute("aria-label","Remove "+f.name);x.onclick=async()=>show(await api().remove(i));t.append(x)}row.append(t)});return row}
+function show(files){pending=files;$("files").replaceChildren(thumbs(files,true))}
+function setCreate(on){creating=on}
 async function send(){const text=$("q").value.trim();if(!text||busy)return;busy=true;
- const from=cur;$("notice")?.remove();const q=bubble("You",text),w=bubble("AI","");q.classList.add("new");
+ const from=cur;$("notice")?.remove();const q=bubble("You",text,pending);pending=[];$("files").replaceChildren(),w=bubble("AI","");q.classList.add("new");
  const dots=el("div","","dots");dots.append(el("i",""),el("i",""),el("i",""));
  w.replaceChildren(dots,...[90,75,55].map(n=>{const l=el("div","","shim");l.style.width=n+"%";return l}));toTop(q,w);
  $("box").classList.add("sent");setTimeout(()=>$("box").classList.remove("sent"),900);$("q").value="";$("go").classList.remove("ready");
  if(model){$("stop").hidden=false;$("go").hidden=true}
- const r=await api().send(from,mode+text,model);busy=false;$("stop").hidden=true;$("go").hidden=false;$("files").textContent="";
+ const r=await api().send(from,mode+text,model,creating);busy=false;$("stop").hidden=true;$("go").hidden=false;setCreate(false);
  if(r.error)alert(r.error);if(cur!=from)return list();await pick(r.chat);
  if(r.stopped){$("q").value=text;bubble("AI","Stopped. Your prompt is back in the box.");return}
  const ai=[...document.querySelectorAll("#log .AI")].pop(),you=[...document.querySelectorAll("#log .You")].pop();
  if(!r.error&&ai){ai.classList.add("new");ai.querySelectorAll("p,h3,li,pre,table,.copy").forEach((b,i)=>{b.classList.add("step");b.style.animationDelay=Math.min(i*.04,.5)+"s"});toTop(you,ai)}}
-$("go").onclick=send;$("gear").onclick=()=>{if(!$("settings"))openSettings()};
+$("go").onclick=send;
+$("add").onclick=e=>{e.stopPropagation();closeMenu();const m=el("div",""),r=$("add").getBoundingClientRect();m.id="menu";
+ for(const [name,run] of [["Add images",async()=>show(await api().attach("images"))],["Add files",async()=>show(await api().attach("files"))]]){
+  const b=el("button",name);b.onclick=run;m.append(b)}
+ document.body.append(m);m.style.left=r.left+"px";m.style.bottom=innerHeight-r.top+8+"px"};$("gear").onclick=e=>{e.stopPropagation();closeMenu();const m=el("div",""),r=$("gear").getBoundingClientRect();m.id="menu";
+ for(const [name,run] of [["Local model settings",()=>{if(!$("settings"))openSettings()}],["Self Destruct",confirmDestroy]]){
+  const b=el("button",name);b.onclick=run;m.append(b)}
+ document.body.append(m);m.style.left=Math.max(8,r.right-m.offsetWidth)+"px";m.style.bottom=innerHeight-r.top+8+"px"};
+function confirmDestroy(){if($("settings"))return;const o=el("div",""),p=el("div","");o.id="settings";
+ const no=el("button","Cancel"),yes=el("button","Self Destruct","danger");
+ p.append(el("h3","Self Destruct?"),el("p","This permanently deletes everything in your ai_workspace folder: all conversations, attached images and files, settings, your Unsloth API key and the browser data. Oxygen then closes. This cannot be undone."),
+  el("p","Copies you saved elsewhere, your local AI models and anything Google already received are not deleted."),no," ",yes);
+ no.onclick=()=>o.remove();
+ yes.onclick=async()=>{yes.disabled=no.disabled=true;yes.textContent="Deleting\u2026";const err=await api().self_destruct();if(err){alert(err);api().quit()}};
+ o.append(p);document.body.append(o);no.focus()}
 $("stop").onclick=()=>api().stop();
 let model=null;const sizes=[4,8,16,32,64,128,256];
 function use(m){model=m;$("model").textContent=(m?m.name:"Google AI Mode")+" \u25be"}
@@ -149,6 +192,7 @@ async function openSettings(){const c=await api().get_settings(),o=el("div",""),
  const tag=el("div","");cl.prepend(tag);(ctx.oninput=()=>tag.textContent="Context length: "+sizes[ctx.value]+"K")();
  const [,dir]=field("Ollama model location",c.model_dir);
  const browse=el("button","Browse");browse.onclick=async()=>{dir.value=await api().browse()||dir.value};p.append(browse);
+ cl.append(el("div","Context length determines how much of your conversation local LLMs can remember and use to generate responses."));
  const [,url]=field("Unsloth address",c.unsloth_url),[,key]=field("Unsloth API key",c.unsloth_key,"password");
  const ok=el("button","Save settings"),no=el("button","Cancel");no.onclick=()=>o.remove();
  ok.onclick=async()=>{await api().save_settings({context:sizes[ctx.value]*1024,model_dir:dir.value,unsloth_url:url.value,unsloth_key:key.value.trim()});o.remove();alert(await api().check_unsloth())};
@@ -156,7 +200,9 @@ async function openSettings(){const c=await api().get_settings(),o=el("div",""),
  paste.onclick=async()=>{const t=await api().clipboard();if(t)key.value=t;else alert("The clipboard is empty or could not be read. Try Ctrl+V.")};
  see.onclick=()=>{const hide=key.type=="text";key.type=hide?"password":"text";see.textContent=hide?"Show key":"Hide key"};
  p.append(paste," ",see,el("div"," "),ok," ",no);o.append(p);document.body.append(o)}
-$("log").onclick=e=>{const a=e.target.closest("a");if(a){e.preventDefault();api().open(a.href)}};
+$("log").onclick=e=>{const f=e.target.closest(".file");
+ if(f){const {chat,name}=f.dataset;return e.target.closest(".get")?api().save_file(chat,name):api().open_file(chat,name)}
+ const a=e.target.closest("a");if(a){e.preventDefault();api().open(a.href)}};
 $("q").oninput=()=>$("go").classList.toggle("ready",!!$("q").value.trim());
 $("q").onkeydown=e=>{if(e.key=="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
 if($("win"))$("win").onclick=()=>{shown=!shown;api().show(shown);$("win").textContent=shown?"Hide browser":"Show browser"};
@@ -166,6 +212,15 @@ const hints=["Ask anything…","Compare two laptops…","What is in this image?"
 setInterval(()=>{$("q").placeholder=hints[h].slice(0,++n);if(n>hints[h].length+20){n=0;h=(h+1)%hints.length}},80);
 addEventListener("pywebviewready",()=>pick(null));
 </script>"""
+
+
+def preview(path):
+    """Name for the chat, plus picture data when the file is an image."""
+    p, kind = Path(path), mimetypes.guess_type(path)[0] or ""
+    name, url = re.sub(r"^\d{16,}_", "", p.name), ""
+    if kind.startswith("image/") and p.is_file() and p.stat().st_size < 15_000_000:
+        url = f"data:{kind};base64,{base64.b64encode(p.read_bytes()).decode()}"
+    return {"name": name, "url": url}
 
 
 class Api:
@@ -190,16 +245,20 @@ class Api:
 
     def messages(self, chat):
         rows = self._sql("SELECT role,text,files FROM msgs WHERE chat=? ORDER BY id", chat)
-        return [("You" if r == "You" else "AI",
-                 t + "".join(f"\n[image: {Path(f).name}]" for f in json.loads(fs)))
+        return [("You" if r == "You" else "AI", t, [preview(f) for f in json.loads(fs)])
                 for r, t, fs in rows]
 
-    def attach(self):
-        picked = self._window.create_file_dialog(
-            webview.OPEN_DIALOG, allow_multiple=True,
-            file_types=("Images (*.png;*.jpg;*.jpeg;*.webp;*.gif)",))
-        self._files = list(picked or [])
-        return [Path(f).name for f in self._files]
+    def attach(self, kind):
+        types = (("Images (*.png;*.jpg;*.jpeg;*.webp;*.gif)",) if kind == "images" else
+                 ("Documents (*.pdf;*.txt;*.md;*.csv;*.docx;*.pptx;*.xlsx;*.py;*.json)", "All files (*.*)"))
+        picked = self._window.create_file_dialog(webview.OPEN_DIALOG, allow_multiple=True,
+                                                 file_types=types)
+        self._files += list(picked or [])
+        return [preview(f) for f in self._files]
+
+    def remove(self, index):
+        del self._files[index]
+        return [preview(f) for f in self._files]
 
     def open(self, url):
         if url.startswith(("http://", "https://")):
@@ -227,6 +286,65 @@ class Api:
         picked = self._window.create_file_dialog(webview.FOLDER_DIALOG)
         return picked[0] if picked else ""
 
+    def _file(self, chat, name):
+        return ROOT / "attachments" / str(int(chat)) / Path(name).name
+
+    def open_file(self, chat, name):
+        path = self._file(chat, name)
+        # Only everyday document types are opened directly.
+        if path.is_file() and path.suffix.lower() in (".pdf", ".docx", ".xlsx", ".pptx", ".txt", ".md",
+                                                      ".csv", ".png", ".jpg", ".jpeg"):
+            webbrowser.open(path.as_uri())
+
+    def save_file(self, chat, name):
+        path = self._file(chat, name)
+        if path.is_file():
+            target = self._window.create_file_dialog(webview.SAVE_DIALOG, save_filename=path.name)
+            if target:
+                shutil.copy2(path, target if isinstance(target, str) else target[0])
+
+    def self_destruct(self):
+        """Deletes the whole data folder, then closes. Returns a message if anything is left."""
+        models = Path(local_models.settings()["model_dir"]).resolve()
+        keep = models.is_relative_to(ROOT.resolve())
+        local_models.stop()
+        # The hidden browser locks its files, so end it first.
+        profile = str(ROOT / "browser_profile")
+        running = []
+        for proc in psutil.process_iter(["cmdline"]):
+            try:
+                if profile in " ".join(proc.info["cmdline"] or []):
+                    proc.kill()
+                    running.append(proc)
+            except psutil.Error:
+                pass
+        psutil.wait_procs(running, timeout=5)
+        with self._lock:
+            self._db.close()
+        for _ in range(10):
+            for item in ROOT.glob("*"):
+                if keep and (models == item.resolve() or models.is_relative_to(item.resolve())):
+                    continue
+                if item.is_dir():
+                    shutil.rmtree(item, ignore_errors=True)
+                else:
+                    try:
+                        item.unlink()
+                    except OSError:
+                        pass
+            if not any(ROOT.glob("*")):
+                break
+            time.sleep(0.5)
+        if not keep:
+            try:
+                ROOT.rmdir()
+            except OSError:
+                return f"Some files are still in use. Delete this folder by hand: {ROOT}"
+        threading.Timer(0.3, self.quit).start()
+
+    def quit(self):
+        self._window.destroy()
+
     def show(self, visible):
         self._browser.jobs.put({"show": visible})
 
@@ -238,7 +356,7 @@ class Api:
         shutil.rmtree(ROOT / "attachments" / str(chat), ignore_errors=True)
         self._browser.chat = None
 
-    def send(self, chat, prompt, model=None):
+    def send(self, chat, prompt, model=None, create=False):
         if not self._sending.acquire(blocking=False):
             return {"chat": chat, "error": "Still waiting for the last reply."}
         try:
@@ -255,6 +373,8 @@ class Api:
             url = self._sql("SELECT url FROM chats WHERE id=?", chat)[0][0]
             add = "INSERT INTO msgs(chat,role,text,files) VALUES(?,?,?,?)"
             self._sql(add, chat, "You", prompt, json.dumps(saved))
+            if model and create:
+                return {"chat": chat, "error": "Create image works with Google AI Mode only."}
             if model:
                 local_models.stopping.clear()
                 answer = local_models.chat(
@@ -265,7 +385,7 @@ class Api:
             history = [pair for q, a in zip(rows, rows[1:])
                        if q[0] == "You" and a[0] == "AI Mode" for pair in (q, a)]
             self._browser.jobs.put(dict(
-                chat=chat, prompt=prompt, files=saved, url=url,
+                chat=chat, prompt=prompt, files=saved, url=url, create=create,
                 last_user=next((t for r, t in reversed(history) if r == "You"), ""),
                 recap="\n".join(f"{r}: {plain(t)[:600]}" for r, t in history[-6:])))
             _, answer, new_url, error = self._browser.results.get()
