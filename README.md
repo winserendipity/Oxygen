@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/oxygen.png" alt="Oxygen logo" width="140"></p>
+
 # Oxygen
 
 **A desktop AI chat workspace for Google AI Mode.**
@@ -11,6 +13,8 @@ Keep every conversation and image on your own computer, with no API key needed f
 
 > **Oxygen is an early personal project.** It is not affiliated with Google. AI Mode support works by automating a browser and reading Google's page, so it can break at any time. [Google's terms](https://policies.google.com/terms) restrict automated access; use it at your own risk.
 
+![Oxygen chat with a formatted reply and code block](docs/screenshots/chat.png)
+
 ---
 
 ## Table of contents
@@ -20,14 +24,15 @@ Keep every conversation and image on your own computer, with no API key needed f
 3. [Platform and compatibility](#platform-and-compatibility)
 4. [Built with](#built-with)
 5. [System requirements](#system-requirements)
-6. [Features](#features)
-7. [Getting started](#getting-started)
-8. [Documentation](#documentation)
-9. [Privacy](#privacy)
-10. [Known limitations](#known-limitations)
-11. [Feedback and bug reports](#feedback-and-bug-reports)
-12. [Project status and roadmap](#project-status-and-roadmap)
-13. [Credits and license](#credits-and-license)
+6. [Screenshots](#screenshots)
+7. [Features](#features)
+8. [Getting started](#getting-started)
+9. [Documentation](#documentation)
+10. [Privacy](#privacy)
+11. [Known limitations](#known-limitations)
+12. [Feedback and bug reports](#feedback-and-bug-reports)
+13. [Project status and roadmap](#project-status-and-roadmap)
+14. [Credits and license](#credits-and-license)
 
 ---
 
@@ -69,6 +74,18 @@ Keep every conversation and image on your own computer, with no API key needed f
 - Microsoft Edge WebView2 Runtime
 - Internet connection
 - To run from source: Python 3.10 or newer with Tkinter
+
+---
+
+## Screenshots
+
+*Rendered from Oxygen’s interface with sample content.*
+
+| | |
+|---|---|
+| **New chat**<br>![New chat](docs/screenshots/start.png) | **Formatted replies and code**<br>![Formatted replies and code](docs/screenshots/chat.png) |
+| **Sources**<br>![Sources](docs/screenshots/sources.png) | **Shared files**<br>![Shared files](docs/screenshots/files.png) |
+| **Choose files from a folder**<br>![Choose files from a folder](docs/screenshots/folder.png) | **Self Destruct**<br>![Self Destruct](docs/screenshots/self_destruct.png) |
 
 ---
 
@@ -153,6 +170,6 @@ Oxygen is at **version 0.2.0 (beta)**. Next: more reliable reply formatting and 
 
 ## Credits and license
 
-Created by **Winserendipity**
+Created by **Winserendipity**, with help from Claude (Anthropic). The composer design is inspired by [AI Prompt Input Box](https://21st.dev/@kedhareswer/components/prompt-composer) by Kedhareswer Naidu.
 
 © 2026 Winserendipity. **All rights reserved.** To reuse or collaborate on the source code, please ask the author's permission.
