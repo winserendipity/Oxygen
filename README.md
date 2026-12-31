@@ -5,7 +5,7 @@
 **A desktop AI chat workspace for Google AI Mode.**
 Keep every conversation and image on your own computer, with no API key needed for AI Mode.
 
-![Status](https://img.shields.io/badge/status-beta-orange)
+![Status](https://img.shields.io/badge/status-stable-brightgreen)
 ![Version](https://img.shields.io/badge/version-0.2.0-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows-0078D4)
 ![Language](https://img.shields.io/badge/language-Python-3776AB)
