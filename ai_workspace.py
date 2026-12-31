@@ -56,7 +56,7 @@ GRAB = r"""([prompt, create]) => {
   const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const hidden = e => { const s = getComputedStyle(e); return s.display == 'none' || s.visibility == 'hidden'; };
   const fresh = n => !window.__aw || window.__aw.get(n) !== n.textContent;
-  const out = e => e.matches(skip) || /^\s*(show all|all items removed from context)\s*$/i.test(e.textContent) || (e.matches('button,[role=button]') && e.querySelector('svg,img')) || hidden(e) || (e.textContent.trim() == prompt);
+  const out = e => e.matches(skip) || /^\s*(show all|all items removed from context)\s*$/i.test(e.textContent) || (e.matches('button,[role=button]') && e.querySelector('svg,img')) || hidden(e) || (e.textContent.replace(/\s/g, '') == prompt.replace(/\s/g, ''));
   const size = e => out(e) ? 0 : [...e.childNodes].reduce((n, c) => n + (c.nodeType == 1 ? size(c)
     : c.nodeType == 3 && fresh(c) ? c.textContent.trim().length : 0), 0);
   let root = document.body;
@@ -335,6 +335,7 @@ class Browser(threading.Thread):
         super().__init__(daemon=True)
         self.jobs, self.results = queue.Queue(), queue.Queue()
         self.chat = None  # chat currently open in the browser
+        self.partial, self.fresh = "", False
 
     def run(self):
         ctx = page = None
@@ -374,19 +375,29 @@ class Browser(threading.Thread):
                     cdp.detach()
                     set_window(job["show"])
                     continue
+                if "warm" in job:
+                    page.goto(URL)
+                    self.fresh = True
+                    continue
                 answer = self.ask(page, job)
                 self.results.put((job["chat"], answer, page.url, None))
             except Exception as e:
                 self.chat = None
-                self.results.put((job.get("chat"), None, None, str(e))) if "show" not in job else None
+                self.results.put((job.get("chat"), None, None, str(e))) if "show" not in job and "warm" not in job else None
 
     def ask(self, page, job):
         prompt = job["prompt"]
+        self.partial = ""
+        fresh, self.fresh = self.fresh, False
         if self.chat != job["chat"]:
-            page.goto(job["url"] or URL)
+            if job["url"] or not fresh:
+                page.goto(job["url"] or URL)
             solve(page)
             if job["url"]:
-                page.wait_for_timeout(1500)
+                for _ in range(10):  # continue as soon as the old thread is back
+                    if job["last_user"][:60] in page.inner_text("body"):
+                        break
+                    page.wait_for_timeout(200)
             last = job["last_user"]
             restored = last and last[:60] in page.inner_text("body")
             if job["recap"] and not restored:
@@ -412,13 +423,15 @@ class Browser(threading.Thread):
             raise RuntimeError("Create images is not available. Google may require a signed-in account.")
         pictures = "() => [...document.images].filter(i => i.naturalWidth > 200).length"
         had = page.evaluate(pictures)
+        page.evaluate("""done => document.querySelectorAll('[aria-live]').forEach(e => {
+          if (e.textContent.trim() === done) e.textContent = ''; })""", DONE)
         box.fill(prompt)
         box.press("Enter")
         self.chat = job["chat"]
 
         old, stable, start, shown = "", 0, time.time(), False
         while time.time() - start < 180:
-            page.wait_for_timeout(500)
+            page.wait_for_timeout(300)
             if solve(page):
                 # Verification can throw the question away; if so, send it once more.
                 if prompt[:60] not in page.inner_text("body") and not job.get("retried"):
@@ -432,18 +445,20 @@ class Browser(threading.Thread):
                     seen[line] -= 1
                 elif line.strip() and line.strip() not in prompt:
                     new.append(line)
-            done = any(line.strip() == DONE for line in new)
+            done = page.evaluate("""done => [...document.querySelectorAll('[aria-live]')]
+                .some(e => e.textContent.trim() === done)""", DONE)
             waiting = any(WAIT.match(line.strip()) for line in new)
             text = "\n".join(l for l in new
                              if not WAIT.match(l.strip()) and not LABEL.match(l.strip()))
             stable = stable + 1 if text and text == old else 0
             old = text
+            self.partial = text  # shown in Oxygen while Google is still writing
             # A hidden window can stall on some PCs, so show it after a long wait.
             if not shown and not done and time.time() - start > 60:
                 place(page.context, page, True)
                 shown = True
             drawn = create and page.evaluate(pictures) > had + len(job["files"])
-            if (not create and done and stable >= 2) or (not waiting and stable >= 8 and len(text) > 20
+            if (not create and done and stable >= 1) or (not waiting and stable >= 14 and len(text) > 10
                                                          and not create) or (drawn and stable >= 8):
                 if shown:
                     place(page.context, page, False)
@@ -451,8 +466,7 @@ class Browser(threading.Thread):
                 if not rich.strip():
                     return text
                 source = page.content()
-                # Kept for troubleshooting; overwritten after every answer.
-                (ROOT / "last_page.html").write_text(source, encoding="utf-8")
+                (ROOT / "last_page.html").unlink(missing_ok=True)  # left by older versions
                 return add_files(page, job["chat"], previews.cards("\x01" + rich, source), text, had_files)
         if old:
             if shown:
