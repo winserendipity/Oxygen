@@ -1,3 +1,4 @@
 pywebview
 playwright
 psutil
+pypdf
