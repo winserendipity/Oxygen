@@ -4,6 +4,7 @@ from pathlib import Path
 import psutil
 import webview
 import local_models
+import access
 from ai_workspace import Browser, ROOT
 
 PAGE = r"""<!doctype html><meta charset="utf-8"><style>
@@ -75,12 +76,15 @@ textarea{width:100%;background:none;border:0;outline:0;resize:none;height:64px}
 .file b,.file span{display:block;overflow-wrap:anywhere}.file span{font-size:12px;color:#aaa;margin-top:4px}
 .file .get{flex:none;width:38px;height:38px;padding:0;font-size:20px}
 .danger{background:#b3261e;border-color:#ff8a80}#settings h3{font-size:18px}
+.checks{max-height:40vh;overflow:auto;margin:10px 0}#settings .checks label{display:flex;gap:10px;align-items:center;margin:0;padding:6px 4px;overflow-wrap:anywhere}
+#settings .checks label[hidden]{display:none}#settings .checks input{width:auto;margin:0;flex:none}#shared .thumb{margin-bottom:8px;border-radius:12px}
+#gear{margin-left:auto}
 </style>
 <aside><button onclick="pick(null)">+ New chat</button><div id="list"></div></aside>
 <main><div id="log"></div>
-<div id="box"><textarea id="q" aria-label="Message"></textarea><div id="files"></div>
+<div id="box"><textarea id="q" aria-label="Message"></textarea><div id="shared"></div><div id="files"></div>
 <div class="bar"><button id="add" aria-label="Add images or files" title="Add"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button><span id="chips"></span>
-<button id="model" style="margin-left:auto">Google AI Mode ▾</button><button id="gear" aria-label="Local model settings" title="Local model settings">⚙</button><button id="stop" hidden>■ Stop</button><button id="go" aria-label="Send">↑</button></div></div></main>
+<button id="model" hidden>Google AI Mode ▾</button><button id="folder" class="on" hidden></button><button id="gear" aria-label="Settings" title="Settings">⚙</button><button id="stop" hidden>■ Stop</button><button id="go" aria-label="Send">↑</button></div></div></main>
 <script>
 let cur=null,busy=false,mode="",shown=false;
 const $=i=>document.getElementById(i), api=()=>pywebview.api;
@@ -91,10 +95,14 @@ async function list(){const rows=await api().chats();$("list").replaceChildren(.
  x.onclick=async()=>{if(x.textContent=="×"){x.textContent="Delete?";return}
   const err=await api().delete(id);if(err)return alert(err);if(cur==id)pick(null);else list()};
  r.append(t,x);return r}))}
-function bubble(role,text,files){if(files&&files.length)$("log").append(thumbs(files));const e=el("div",text,"m "+role);
+function bubble(role,text,files){const one=role=="You"&&text.match(/^\[Shared file: (.+)\]$/);
+ if(one){const t=thumbs([{name:one[1],url:""}]);$("log").append(t);return t}
+ if(files&&files.length)$("log").append(thumbs(files));const e=el("div",text,"m "+role);
  if(role=="AI"&&text[0]=="\u0001"){e.innerHTML=text.slice(1);e.classList.add("rich")}
- if(role=="AI"){const junk=/^(Looking|Show all|All items removed from context|You sent:.*|AI can make mistakes.*|AI Mode (reply for|conversation:).*|AI Mode is (thinking|working|searching|generating).*|AI Mode response is ready|Skip to previous prompt)$/i;
-  if(e.classList.contains("rich")){e.querySelectorAll("h3,p,a").forEach(n=>{if(junk.test(n.textContent.trim()))n.remove()});tidy(e);codeBlocks(e);e.querySelectorAll("figure img").forEach(i=>i.onerror=()=>i.remove());}
+ if(role=="AI"){let echoed=false;const junk=/^(Looking|Show all|All items removed from context|You sent:.*|AI can make mistakes.*|AI Mode (reply for|conversation:)[\s\S]*|AI Mode is (thinking|working|searching|generating).*|AI Mode response is ready|Skip to previous prompt)$/i;
+  if(e.classList.contains("rich")){e.querySelectorAll("h3,p,a").forEach(n=>{const t=n.textContent.trim();if(junk.test(t)){if(/^AI Mode (reply for|conversation:)/i.test(t))echoed=true;n.remove()}});
+   e.querySelectorAll("p").forEach(n=>{const m=n.textContent.trim().match(/^OXYGEN_READ[ :]+(.+)$/);if(m)n.textContent="Asked to read: "+m[1]});
+   if(echoed)e.prepend(el("h3","AI Mode Conversation"));tidy(e);codeBlocks(e);e.querySelectorAll("figure img").forEach(i=>i.onerror=()=>i.remove());}
   else e.textContent=text.split("\n").filter(l=>!junk.test(l.trim())).join("\n")}
  if(role=="AI"){const c=el("button","Copy answer","copy");c.onclick=()=>{const t=e.innerText.replace(/^(Copy answer|Copy code|Use code with caution\.)$\n?/gm,"").trim();copy(t);c.textContent="Copied";setTimeout(()=>c.textContent="Copy answer",1500)};e.append(c)}
  $("log").append(e);
@@ -130,7 +138,7 @@ function codeBlocks(e){e.querySelectorAll("p").forEach(p=>{if(/^(Use code with c
  e.querySelectorAll("pre").forEach(pre=>{const src=pre.textContent.replace(/\n$/,""),box=el("div","","code"),foot=el("div",""),b=el("button","Copy code");
   b.onclick=()=>{copy(src);b.textContent="Copied";setTimeout(()=>b.textContent="Copy code",1500)};
   pre.replaceWith(box);pre.textContent=src;paint(pre);foot.append(el("span","Use code with caution."),b);box.append(pre,foot)})}
-function notice(){const n=el("div","Oxygen uses Google\u2019s Hydrogen AI model.\n\nNo Google account sign-in required, but you are not anonymous. Google still receives your messages, images, IP address, device details and cookies, and may keep them.\n\nLocal models run on this computer and send nothing to Google.\n\nYour chats are also saved on this computer. Don\u2019t share passwords or private details.");n.id="notice";$("log").append(n)}
+function notice(){const n=el("div","Oxygen uses Google\u2019s Hydrogen AI model.\n\nNo Google account sign-in required, but you are not anonymous. Google still receives your messages, images, IP address, device details and cookies, and may keep them.\n\nYour chats are also saved on this computer. Don\u2019t share passwords or private details.");n.id="notice";$("log").append(n)}
 addEventListener("resize",()=>document.querySelectorAll("#log .m").forEach(m=>m.style.minHeight=""));
 function copy(text){const t=el("textarea",text);document.body.append(t);t.select();document.execCommand("copy");t.remove()}
 function toTop(q,a){a.style.minHeight=Math.max(0,$("log").clientHeight-q.offsetHeight-40)+"px";q.scrollIntoView({block:"start"})}
@@ -150,25 +158,50 @@ function thumbs(files,remove){const row=el("div","","thumbs");files.forEach((f,i
  if(remove){const x=el("button","\u00d7");x.setAttribute("aria-label","Remove "+f.name);x.onclick=async()=>show(await api().remove(i));t.append(x)}row.append(t)});return row}
 function show(files){pending=files;$("files").replaceChildren(thumbs(files,true))}
 function setCreate(on){creating=on}
-async function send(){const text=$("q").value.trim();if(!text||busy)return;busy=true;
- const from=cur;$("notice")?.remove();const q=bubble("You",text,pending);pending=[];$("files").replaceChildren(),w=bubble("AI","");q.classList.add("new");
+async function send(read){read=typeof read=="string"?read:null;const text=read?"[Shared file: "+read+"]":$("q").value.trim()||(shared.length?"Please check these files.":"");if(!text||busy)return;busy=true;
+ const from=cur;$("notice")?.remove();const q=bubble("You",text,read?[]:pending.concat(shared.map(n=>({name:n.split("/").pop(),url:""}))));if(!read){shared=[];$("shared").replaceChildren()};pending=[];$("files").replaceChildren(),w=bubble("AI","");q.classList.add("new");
  const dots=el("div","","dots");dots.append(el("i",""),el("i",""),el("i",""));
  w.replaceChildren(dots,...[90,75,55].map(n=>{const l=el("div","","shim");l.style.width=n+"%";return l}));toTop(q,w);
  $("box").classList.add("sent");setTimeout(()=>$("box").classList.remove("sent"),900);$("q").value="";$("go").classList.remove("ready");
  if(model){$("stop").hidden=false;$("go").hidden=true}
- const r=await api().send(from,mode+text,model,creating);busy=false;$("stop").hidden=true;$("go").hidden=false;setCreate(false);
+ let waiting=true;(async()=>{while(waiting){await new Promise(d=>setTimeout(d,300));
+  const part=await api().progress();if(waiting&&part&&cur==from&&w.isConnected){w.textContent=part;w.style.minHeight=""}}})();
+ const r=await api().send(from,read?"":mode+text,model,creating,read);busy=false;waiting=false;$("stop").hidden=true;$("go").hidden=false;setCreate(false);
  if(r.error)alert(r.error);if(cur!=from)return list();await pick(r.chat);
  if(r.stopped){$("q").value=text;bubble("AI","Stopped. Your prompt is back in the box.");return}
  const ai=[...document.querySelectorAll("#log .AI")].pop(),you=[...document.querySelectorAll("#log .You")].pop();
- if(!r.error&&ai){ai.classList.add("new");ai.querySelectorAll("p,h3,li,pre,table,.copy").forEach((b,i)=>{b.classList.add("step");b.style.animationDelay=Math.min(i*.04,.5)+"s"});toTop(you,ai)}}
-$("go").onclick=send;
+ if(r.wants&&r.wants.length){const name=r.wants[0];
+  ask("Allow reading this file?",name+" \u2014 its text will be sent to "+(model?model.name+" on your computer.":"Google AI Mode."),"Allow",()=>send(name))}
+ if(!r.error&&ai){ai.classList.add("new");ai.querySelectorAll("p,h3,li,pre,table,.copy").forEach((b,i)=>{b.classList.add("step");b.style.animationDelay=Math.min(i*.02,.2)+"s"});toTop(you,ai)}}
+$("go").onclick=send;$("folder").onclick=toggleAccess;
 $("add").onclick=e=>{e.stopPropagation();closeMenu();const m=el("div",""),r=$("add").getBoundingClientRect();m.id="menu";
  for(const [name,run] of [["Add images",async()=>show(await api().attach("images"))],["Add files",async()=>show(await api().attach("files"))]]){
   const b=el("button",name);b.onclick=run;m.append(b)}
  document.body.append(m);m.style.left=r.left+"px";m.style.bottom=innerHeight-r.top+8+"px"};$("gear").onclick=e=>{e.stopPropagation();closeMenu();const m=el("div",""),r=$("gear").getBoundingClientRect();m.id="menu";
- for(const [name,run] of [["Local model settings",()=>{if(!$("settings"))openSettings()}],["Self Destruct",confirmDestroy]]){
+ for(const [name,run] of [["Enable access to a folder",pickFolder],["Self Destruct",confirmDestroy]]){
   const b=el("button",name);b.onclick=run;m.append(b)}
  document.body.append(m);m.style.left=Math.max(8,r.right-m.offsetWidth)+"px";m.style.bottom=innerHeight-r.top+8+"px"};
+let folder=null;
+function setFolder(f){folder=f;$("folder").hidden=!f;$("folder").textContent=f?"\ud83d\udcc2 "+f+" \u00d7":"";$("folder").title=f?"Access is on. Click to turn off.":""}
+async function toggleAccess(kind){if(folder){await api().disable_access();return setFolder(null)}
+ const files=kind=="files";
+ ask(files?"Access specific files?":"Enable access to a folder?",(files?"You will choose the files; no others can be read.":"You will choose one folder.")+" Oxygen sends the file names with your first message in each chat. A file's text is sent only after you press Allow. With Google AI Mode this goes to Google. Nothing is changed or deleted. Access turns off when you close Oxygen.",files?"Choose files":"Choose folder",
+  async()=>{const r=await api().enable_access(kind);if(r.error)alert(r.error);if(r.label)setFolder(r.label)})}
+let shared=[];
+function showShared(names){shared=names;const row=el("div","","thumbs");names.forEach((n,i)=>{const t=el("div","","thumb"),x=el("button","\u00d7");
+ t.append(el("span","\ud83d\udcc4 "+n));x.setAttribute("aria-label","Remove "+n);x.onclick=async()=>showShared(await api().share(shared.filter((_,j)=>j!=i)));t.append(x);row.append(t)});$("shared").replaceChildren(row)}
+async function pickFolder(){const r=await api().scan_folder();if(r.error)return alert(r.error);if(!r.files)return;
+ if(!r.files.length)return alert("No shareable files found in that folder.");
+ const o=el("div",""),p=el("div",""),list=el("div","","checks");o.id="settings";
+ const find=el("input","");find.placeholder="Search files";find.setAttribute("aria-label","Search files");
+ const rows=r.files.map(n=>{const l=el("label",""),c=el("input","");c.type="checkbox";c.value=n;c.checked=shared.includes(n);l.append(c,el("span",n));list.append(l);return l});
+ const go=el("button",""),no=el("button","Cancel"),ticked=()=>rows.map(l=>l.firstChild).filter(c=>c.checked).map(c=>c.value);
+ const count=()=>{const n=ticked().length;go.textContent="Submit "+n+" file(s)";go.disabled=!n};list.onchange=count;count();
+ find.oninput=()=>rows.forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(find.value.toLowerCase()));
+ go.onclick=async()=>{showShared(await api().share(ticked()));o.remove();$("q").focus()};no.onclick=()=>o.remove();
+ p.append(el("h3","Choose files from "+r.folder),el("p","Ticked files are sent with your next message. With Google AI Mode, their text goes to Google."),find,list,no," ",go);o.append(p);document.body.append(o)}
+function ask(title,text,ok,run){const o=el("div",""),p=el("div","");o.id="settings";const no=el("button","Cancel"),yes=el("button",ok);
+ no.onclick=()=>o.remove();yes.onclick=()=>{o.remove();run()};p.append(el("h3",title),el("p",text),no," ",yes);o.append(p);document.body.append(o);no.focus()}
 function confirmDestroy(){if($("settings"))return;const o=el("div",""),p=el("div","");o.id="settings";
  const no=el("button","Cancel"),yes=el("button","Self Destruct","danger");
  p.append(el("h3","Self Destruct?"),el("p","This permanently deletes everything in your ai_workspace folder: all conversations, attached images and files, settings, your Unsloth API key and the browser data. Oxygen then closes. This cannot be undone."),
@@ -232,8 +265,11 @@ class Api:
                 role TEXT, text TEXT, files TEXT);""")
         self._lock, self._sending = threading.RLock(), threading.Lock()
         self._files, self._busy, self._window = [], None, None
+        self._folder, self._told = None, set()  # computer access is off at every start
+        self._scan, self._share = None, []
         self._browser = Browser()
         self._browser.start()
+        self._browser.jobs.put({"warm": True})
 
     def _sql(self, query, *args):
         with self._lock, self._db:
@@ -345,6 +381,52 @@ class Api:
     def quit(self):
         self._window.destroy()
 
+    def _done(self, chat, answer):
+        if not self._folder:
+            return {"chat": chat}
+        self._told.add(chat)
+        return {"chat": chat, "wants": access.requests(self._folder, answer)}
+
+    def enable_access(self, kind="folder"):
+        if kind == "files":
+            chosen = self._window.create_file_dialog(webview.OPEN_DIALOG, allow_multiple=True)
+            if not chosen:
+                return {}
+            scope = list(chosen)
+            names = access.listing(scope)
+            if not names:
+                return {"error": "Those files cannot be shared. Password and key files are blocked."}
+            label = names[0] if len(names) == 1 else f"{len(names)} files"
+        else:
+            chosen = self._window.create_file_dialog(webview.FOLDER_DIALOG)
+            if not chosen:
+                return {}
+            scope = chosen[0]
+            if access.too_broad(scope):
+                return {"error": "Choose a specific project folder, not a drive, your user folder or Oxygen's data."}
+            label = Path(scope).name
+        self._folder, self._told = scope, set()
+        return {"label": label}
+
+    def scan_folder(self):
+        chosen = self._window.create_file_dialog(webview.FOLDER_DIALOG)
+        if not chosen:
+            return {}
+        if access.too_broad(chosen[0]):
+            return {"error": "Choose a specific project folder, not a drive, your user folder or Oxygen's data."}
+        self._scan = chosen[0]
+        return {"folder": Path(chosen[0]).name, "files": sorted(access.listing(chosen[0], 500))}
+
+    def share(self, names):
+        self._share = [n for n in names if self._scan and access.allowed(self._scan, n)]
+        return self._share
+
+    def disable_access(self):
+        self._folder, self._told = None, set()
+
+    def progress(self):
+        return self._browser.partial if self._busy else ""
+
     def show(self, visible):
         self._browser.jobs.put({"show": visible})
 
@@ -356,36 +438,48 @@ class Api:
         shutil.rmtree(ROOT / "attachments" / str(chat), ignore_errors=True)
         self._browser.chat = None
 
-    def send(self, chat, prompt, model=None, create=False):
+    def send(self, chat, prompt, model=None, create=False, read=None):
         if not self._sending.acquire(blocking=False):
             return {"chat": chat, "error": "Still waiting for the last reply."}
         try:
             if chat is None:
                 chat = self._sql("INSERT INTO chats(title) VALUES(?)", prompt[:35])
-            self._busy = chat
+            self._busy, self._browser.partial = chat, ""
             folder = ROOT / "attachments" / str(chat)
             folder.mkdir(parents=True, exist_ok=True)
             saved = [shutil.copy2(f, folder / f"{time.time_ns()}_{Path(f).name}")
                      for f in self._files]
             saved, self._files = [str(f) for f in saved], []
             rows = self._sql("SELECT role,text FROM msgs WHERE chat=? ORDER BY id", chat)
-            plain = lambda t: html.unescape(re.sub("<[^>]+>", " ", t)).replace("\x01", "")
+            plain = lambda t: html.unescape(re.sub("<[^>]+>", " ", re.sub(
+                r"<h3>\s*AI Mode (reply for|conversation:)[\s\S]*?</h3>", "", t, flags=re.I))).replace("\x01", "")
             url = self._sql("SELECT url FROM chats WHERE id=?", chat)[0][0]
             add = "INSERT INTO msgs(chat,role,text,files) VALUES(?,?,?,?)"
-            self._sql(add, chat, "You", prompt, json.dumps(saved))
+            shown, sent, saved_shared = prompt, prompt, []
+            if read:
+                if not self._folder:
+                    return {"chat": chat, "error": "Computer access is off."}
+                shown, sent = f"[Shared file: {read}]", access.contents(self._folder, read)
+            elif self._share:
+                sent = access.bundle(self._scan, self._share, prompt)
+                saved_shared = [str(access.allowed(self._scan, n)) for n in self._share]
+                self._share = []
+            elif self._folder and chat not in self._told:
+                sent = access.introduce(self._folder, prompt)
+            self._sql(add, chat, "You", shown, json.dumps(saved + saved_shared))
             if model and create:
                 return {"chat": chat, "error": "Create image works with Google AI Mode only."}
             if model:
                 local_models.stopping.clear()
                 answer = local_models.chat(
-                    model, [(r == "You", plain(t)) for r, t in rows], prompt, saved)
+                    model, [(r == "You", plain(t)) for r, t in rows], sent, saved)
                 self._sql(add, chat, model["name"], answer, "[]")
-                return {"chat": chat}
+                return self._done(chat, answer)
             # Only earlier Google exchanges may be sent back to Google.
             history = [pair for q, a in zip(rows, rows[1:])
                        if q[0] == "You" and a[0] == "AI Mode" for pair in (q, a)]
             self._browser.jobs.put(dict(
-                chat=chat, prompt=prompt, files=saved, url=url, create=create,
+                chat=chat, prompt=sent, files=saved, url=url, create=create,
                 last_user=next((t for r, t in reversed(history) if r == "You"), ""),
                 recap="\n".join(f"{r}: {plain(t)[:600]}" for r, t in history[-6:])))
             _, answer, new_url, error = self._browser.results.get()
@@ -393,7 +487,7 @@ class Api:
                 return {"chat": chat, "error": error}
             self._sql(add, chat, "AI Mode", answer, "[]")
             self._sql("UPDATE chats SET url=? WHERE id=?", new_url, chat)
-            return {"chat": chat}
+            return self._done(chat, answer)
         except local_models.Stopped:
             return {"chat": chat, "stopped": True}
         except Exception as e:
