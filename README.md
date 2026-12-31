@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/oxygen.png" alt="Oxygen logo" width="140"></p>
 
-# Oxygen
+<h1 align="center"># Oxygen</h1>
 
 **A desktop AI chat workspace for Google AI Mode.**
 Keep every conversation and image on your own computer, with no API key needed for AI Mode.
