@@ -1,15 +1,15 @@
 # Oxygen
 
-**A desktop AI chat workspace for Google AI Mode and local AI models.**
+**A desktop AI chat workspace for Google AI Mode.**
 Keep every conversation and image on your own computer, with no API key needed for AI Mode.
 
 ![Status](https://img.shields.io/badge/status-beta-orange)
-![Version](https://img.shields.io/badge/version-0.1.0-blue)
+![Version](https://img.shields.io/badge/version-0.2.0-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows-0078D4)
 ![Language](https://img.shields.io/badge/language-Python-3776AB)
 ![UI](https://img.shields.io/badge/UI-pywebview-41CD52)
 
-> **Oxygen is an early personal project.** It is not affiliated with Google, Ollama or Unsloth. AI Mode support works by automating a browser and reading Google's page, so it can break at any time. [Google's terms](https://policies.google.com/terms) restrict automated access; use it at your own risk.
+> **Oxygen is an early personal project.** It is not affiliated with Google. AI Mode support works by automating a browser and reading Google's page, so it can break at any time. [Google's terms](https://policies.google.com/terms) restrict automated access; use it at your own risk.
 
 ---
 
@@ -33,13 +33,17 @@ Keep every conversation and image on your own computer, with no API key needed f
 
 ## About
 
-**Oxygen** is a desktop chat app with two kinds of AI behind one window: [Google AI Mode](https://www.google.com/?udm=50) and models running locally through Ollama or Unsloth.
+**Oxygen** is a desktop chat app that uses [Google AI Mode](https://www.google.com/?udm=50) through a hidden browser, and keeps your chats on your computer.
+
+---
 
 ## Purpose
 
 - **Organize** separate chats that stay saved on your machine.
-- **Attach** images and keep them with their chat.
-- **Choose** between web-connected answers and local models.
+- **Attach** images and files and keep them with their chat.
+- **Share** chosen files from a folder, only when you tick them.
+
+---
 
 ## Platform and compatibility
 
@@ -55,26 +59,40 @@ Keep every conversation and image on your own computer, with no API key needed f
 - **Interface:** pywebview with HTML, CSS and JavaScript
 - **AI Mode bridge:** Playwright (Chromium)
 - **Storage:** SQLite
-- **Local models:** Ollama and Unsloth HTTP APIs
+- **Installer:** PyInstaller and Inno Setup
+
+---
 
 ## System requirements
 
-- Python 3.10 or newer (with Tkinter, included in the python.org installer)
-- Microsoft Edge WebView2 runtime (Windows)
-- Internet connection for AI Mode
-- For local models: Ollama or Unsloth, and enough memory for the model you pick
+- Windows 10 or 11, 64-bit
+- Microsoft Edge WebView2 Runtime
+- Internet connection
+- To run from source: Python 3.10 or newer with Tkinter
+
+---
 
 ## Features
 
 - **Chats:** new, reopen and delete, saved locally.
-- **Images:** attach to a prompt (local models need vision support).
-- **Formatted replies:** headings, lists, highlights, links and colored code blocks.
-- **Copy:** copy an answer or a code block; right-click a link to copy or open it.
-- **Quick prompts:** Research, Compare and Explain.
-- **Local models:** model selector, Stop button, context length, model location and Unsloth API key.
-- **CAPTCHA popup:** a small browser window appears only when Google asks for a check.
+- **Attachments:** add images and files, with previews.
+- **Folder access:** pick a folder, tick the files to share with your next message (text, code, PDF, DOCX).
+- **Replies:** live text, then headings, lists, highlights, links and colored code blocks.
+- **Sources:** numbered list with thumbnails where Google provides them.
+- **Created files:** download PDFs and other files AI Mode produces.
+- **Copy:** prompts, answers, code blocks and links.
+- **CAPTCHA popup:** appears only when Google asks for a check.
+- **Self Destruct:** deletes all Oxygen data and closes the app.
+
+---
 
 ## Getting started
+
+### Install
+
+Download `Oxygen-Setup-0.2.0.exe` from [Releases](https://github.com/winserendipity/Oxygen/releases) and run it. The installer is not code-signed, so Windows may show a SmartScreen warning.
+
+### Run from source
 
 ```bash
 git clone https://github.com/winserendipity/Oxygen.git
@@ -84,39 +102,44 @@ python -m playwright install chromium
 python ai_workspace_ui.py
 ```
 
+### Build the installer
+
+Install [Inno Setup 6](https://jrsoftware.org/isinfo.php), then double-click `build.bat`. The installer is written to the `installer` folder.
+
+---
+
 ## Documentation
 
-### Using Google AI Mode
-
-Type a message and press **Enter** (**Shift+Enter** adds a line). Daily limits may apply.
-
-### Using local models
-
-1. **Ollama:** download a model. It appears in the model selector beside the send button.
-2. **Unsloth:** open Unsloth, create an API key, then paste it into Oxygen under the **⚙** button.
-3. For Ollama, **Context length** sets the model's context. For Unsloth it only limits the history sent.
-4. **Model location** applies only when Oxygen starts Ollama itself.
-
-### Project files
+Type a message and press **Enter** (**Shift+Enter** adds a line). Use **+** to attach, and **⚙** for folder access or Self Destruct.
 
 | File | Purpose |
 |------|---------|
 | `ai_workspace_ui.py` | The app and its interface |
 | `ai_workspace.py` | Google AI Mode browser bridge |
-| `local_models.py` | Ollama and Unsloth connection |
+| `previews.py` | Source lists and thumbnails |
+| `access.py` | Folder file sharing |
+| `local_models.py` | Local model support (currently switched off) |
+| `build.bat`, `installer.iss` | Windows installer build |
+
+---
 
 ## Privacy
 
-- Chats, images and settings are saved in the `ai_workspace` folder in your user directory. They are **not encrypted**, and the Unsloth API key is stored as plain text.
-- No Google sign-in is required, but AI Mode is **not anonymous**. Google receives your messages, images, IP address, device details and cookies.
-- Local models run on your computer. A cloud provider connected inside Unsloth is not local.
+- Data is saved in the `ai_workspace` folder in your user directory. It is **not encrypted**.
+- No Google sign-in is required, but AI Mode is **not anonymous**. Google receives your messages, attachments, IP address, device details and cookies.
+- Ticked files are sent to Google with your message.
+- AI Mode loads in the background as soon as Oxygen starts.
+
+---
 
 ## Known limitations
 
 - Changes to Google's page can cause missing text, stray characters or failures.
-- AI Mode replies appear after they finish, without live streaming.
-- Stop is available for local models only.
+- Google may limit use or show CAPTCHAs.
+- Local AI models (Ollama and Unsloth) are temporarily switched off.
 - A long chat may lose older context if Google's thread cannot be reopened.
+
+---
 
 ## Feedback and bug reports
 
@@ -124,7 +147,9 @@ Please [open an issue](https://github.com/winserendipity/Oxygen/issues) with wha
 
 ## Project status and roadmap
 
-Oxygen is at **version 0.1.0 (beta)**. Current focus: fixing bugs and making reply formatting more reliable.
+Oxygen is at **version 0.2.0 (beta)**. Next: more reliable reply formatting and bringing back local models.
+
+---
 
 ## Credits and license
 
